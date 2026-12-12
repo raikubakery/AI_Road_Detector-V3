@@ -1,0 +1,52 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install export tools
+        run: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Install ultralytics
+        run: pip install -U ultralytics onnx onnxslim
+
+      - name: Export YOLO11 and YOLOv8 to ONNX
+        run: python scripts/export_models.py n
+
+      - name: List models
+        run: ls -lh app/src/main/assets
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Tell Gradle where the Android SDK is
+        run: echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      - name: Accept Android licenses
+        continue-on-error: true
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build debug APK
+        run: gradle assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AIRoadDetector-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
